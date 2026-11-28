@@ -52,6 +52,12 @@ export interface BeatmapSource {
   fileName?: string
   /** BPM read from the chart file, if any. */
   bpm?: number
+  /**
+   * Additive provenance for non-native charts. Present when an
+   * osu!standard file was mapped into taiko notes; native Mode 1 charts
+   * and demo charts leave it undefined.
+   */
+  convertedFrom?: 'osu-standard'
 }
 
 export interface Song {

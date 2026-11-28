@@ -52,11 +52,25 @@ img {
   font-variant-numeric: tabular-nums;
 }
 
+.screen-stage {
+  min-height: 100dvh;
+  animation: screen-fade-in 280ms ease-out both;
+}
+
 .screen {
   position: relative;
   min-height: 100dvh;
   overflow: hidden;
   isolation: isolate;
+}
+
+@keyframes screen-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .screen__bg {

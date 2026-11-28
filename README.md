@@ -2,9 +2,10 @@
 
 A two-person workshop project: a Taiko no Tatsujin-inspired browser rhythm
 game with M5Stack controllers, built in 90 minutes alongside the supplied
-design pack. This repository currently contains the initialized app shell —
-Vite + React + TypeScript, shared contracts, engine core, screen skeletons
-and the hardware stub — not the finished game.
+design pack. Developer B's Start, Song List and Results screens are
+implemented against the real local song library; Developer A's gameplay
+screen is still the integration skeleton, so this is not yet the finished
+game.
 
 Read `PRODUCT.md` (rules), `DESIGN.md` (visual direction), `AGENTS.md`
 (working rules) and `COLLABORATION.md` (ownership, contracts, branches).
@@ -13,13 +14,17 @@ Read `PRODUCT.md` (rules), `DESIGN.md` (visual direction), `AGENTS.md`
 
 ```bash
 npm install            # add --registry=https://registry.npmmirror.com in China
+npm run songs:import   # scan audio/songs and copy playable local songs
 npm run dev            # http://localhost:5173
 npm run typecheck
 npm run test:run
 npm run build
 ```
 
-Requires Node 20.19+ (tested on Node 22).
+Requires Node 20.19+ (tested on Node 22). `songs:import` also runs
+automatically before `dev`, `build`, `typecheck`, `test:run` and on install.
+The kit's songs are commercial audio and are gitignored; see
+[Local songs](#local-songs).
 
 ## Controls (keyboard)
 
@@ -42,12 +47,16 @@ src/
   screens/           Start, SongList, Gameplay, Results (+ CSS each)
   components/        shared UI (added as needed)
   game/              config, judgment, scoring (ScoreSession), progress, rank, tests
-  data/              mock song library, demo chart, osu!taiko importer + tests
+  data/              generated song library, osu!taiko importer + tests
+  data/generated/    generated manifest (gitignored, rebuilt from audio/songs)
   hardware/          keyboard adapter, M5Stick adapter (stub)
   styles/            tokens.css (design tokens), base.css (globals)
   types/contracts.ts shared domain contracts
   assets.ts          central asset paths
+scripts/             generate-song-manifest.ts (local osu! library importer)
 public/assets/       start-screen, song-list, gameplay, results artwork
+public/local-songs/  copied audio/covers for playable local songs (gitignored)
+audio/songs/         extracted osu! song folders (gitignored)
 references/          original design references
 other/               alternative drum/bear art
 COLLABORATION.md     ownership, contracts, branches, acceptance criteria
@@ -58,31 +67,62 @@ src/HelloQoder/      M5Stack smoke-test sketch
 The cohesive gameplay pack now lives at `public/assets/gameplay/` (moved from
 `gameplay-v2/` per DESIGN.md); `gameplay-old/` is kept out of production use.
 
+## Local songs
+
+Extract each osu! song pack into its own folder under `audio/songs/`:
+
+```
+audio/songs/<song-folder>/
+  Artist - Title.osu
+  audio.mp3 (or .ogg/.wav/.m4a)
+  background.jpg/png (optional)
+```
+
+Run `npm run songs:import`. The script reads metadata, BPM, timing points and
+hit objects, chooses the best chart per difficulty, copies audio/cover into
+`public/local-songs/`, and regenerates the gitignored
+`src/data/generated/songManifest.ts`. The current kit yields 3 songs and 6
+charts: Hot N Cold (Easy/Normal/Hard), Try (Easy/Normal/Hard), and Touch
+(mania only, shown but not playable). No native Mode 1 taiko chart is present
+in the kit, so the playable charts are generated from osu!standard Mode 0.
+
+The source packs contain commercial music and are **not redistributable**;
+`audio/`, `public/local-songs/` and the generated manifest stay out of git.
+Without them the app still builds and shows an empty Song List with import
+instructions.
+
+Importer rules:
+
+- Native taiko (Mode 1): circles → don/ka, whistle/clap → ka, finish → big,
+  sliders → rolls with SV/timing-derived duration, spinners → denden rolls
+  with a warning (osu! files carry no balloon hit count, so balloons are not
+  invented), holds flagged as unsupported.
+- Standard (Mode 0): imported only with the explicit `convertStandard` flag;
+  the UI marks the chart "Converted from osu!standard".
+- Mania (Mode 3) is rejected with a visible reason. Original note timestamps
+  are preserved.
+
 ## Current status
 
-Done in the initialization milestone:
+Done:
 
-- Vite + React + TS toolchain with dev/build/lint/typecheck/test scripts.
-- Design tokens, asset path constants, shared `Song`/`Beatmap`/`Note`/
-  `HitEvent`/`InputAdapter`/`GameState`/`GameResult` contracts.
-- Pure, unit-tested `ScoreSession` implementing the PRODUCT.md scoring,
-  combo, accuracy, roll/balloon and three-stage progress rules.
-- Mock song library with one playable Web-Audio-demo chart (Kello Beat,
-  Easy/Normal); placeholder songs are visibly unplayable.
-- osu!taiko importer structure: metadata, BPM, circles→don/ka/finishers and
-  spinners→rolls; slider timing is reported as unsupported, not guessed.
-- Screen skeletons using the supplied artwork, with working navigation and
-  honest keyboard/device status. "Preview results" fabricates a run only to
-  exercise the Results screen.
+- Vite + React + TS toolchain with dev/build/lint/typecheck/test scripts and
+  generated local-song library.
+- Design tokens, asset path constants, shared contracts, and the pure,
+  unit-tested `ScoreSession` scoring/progress engine.
+- Developer B screens using the supplied artwork: Start (animated menu,
+  settings/help dialogs), Song List (real songs, search, category, sort,
+  favorites, difficulty, audio preview), Results (real `GameResult`,
+  score count-up, rank medal, bear, confetti, Retry/Song List).
+- End-to-end navigation with a screen transition; keyboard and mouse work.
+- Honest keyboard/device status on the gameplay skeleton.
 
-Not implemented yet (the two development tracks):
+Not implemented yet (Developer A's milestone):
 
-- Developer A: audio clock, countdown, scrolling notes, live judgments,
-  pause/retry cleanup, drum animations, keyboard+device input handling.
-- Developer B: real song library and importer UI, favorites/search,
-  results polish, transitions.
-- Audio: no licensed audio ships here; the demo track is synthesized with
-  Web Audio and needs a matching deterministic chart.
+- Audio clock, countdown, scrolling notes, live judgments, pause/retry
+  cleanup, drum animations, and real keyboard hardware input handling.
+- M5Stick transport/protocol; the UI still reports "not connected".
+- Settings volume is disabled until the gameplay audio layer exposes volume.
 
 ## M5Stack hardware
 
@@ -103,8 +143,15 @@ The workshop board is an M5Stack StickS3 (ESP32-S3, 8 MB flash, 8 MB PSRAM,
 ## Limitations
 
 - No backend, database, login or online leaderboard by design.
-- No audio or osu! files are bundled; the importer has only been tested with
-  an inline fixture.
-- Screens are skeletons; layout has not been pixel-compared against every
-  reference viewport yet.
-- Hardware integration is unverified on the real device.
+- Commercial song audio is not bundled. The local run uses the kit provided
+  in the workspace; a fresh clone starts with an empty library.
+- The supplied packs are Mode 0/Mode 3 only. Standard charts are converted
+  and labelled; mania charts are not playable. No balloons can be produced
+  without an explicit hit count.
+- Category assignment is currently `Pop` for the kit's songs; there is no
+  metadata editor or import UI.
+- Developer B screens were checked at 1280×720 and 1600×900 in headless
+  Chrome; other viewports and real-device rendering are unverified.
+- Gameplay remains a skeleton and hardware integration is unverified on the
+  real device. The menu font falls back to the system rounded sans because
+  no licensed font file ships with the kit.

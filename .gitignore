@@ -35,3 +35,8 @@ src/HelloQoder/build/
 
 # Local song files and beatmap assets (do not distribute commercial audio)
 /audio/
+# Generated from /audio/songs at dev/build time; never commit local audio,
+# covers or derivative charts.
+/public/local-songs/
+/src/data/generated/
+.tmp-screens/

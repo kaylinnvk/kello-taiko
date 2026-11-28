@@ -10,12 +10,12 @@ owns what and how the two halves meet.
 |---|---|---|
 | `main` | both | Always type-checks, tests and builds. Merge only via pull request. |
 | `feat/gameplay` | Developer A | Gameplay screen, engine, audio, input. |
-| `feat/game-screens` | Developer B | Start, Song List, Results, library, importer, navigation shell. |
+| `kay` | Developer B | Start, Song List, Results, library, importer, navigation shell. |
 
 Create the branch from `main`, commit small vertical slices, open a PR early.
-Merge `feat/game-screens` first when the navigation shell changes, then
-`feat/gameplay`, running `npm run typecheck && npm test && npm run build`
-before each merge.
+Merge `kay` first when the navigation shell changes, then `feat/gameplay`,
+running `npm run typecheck && npm run test:run && npm run build` before each
+merge. Developer B never rewrites or deletes `feat/gameplay`.
 
 ## Ownership
 
@@ -56,6 +56,10 @@ All types live in [src/types/contracts.ts](../src/types/contracts.ts).
 - `NoteType = 'don' | 'ka' | 'bigDon' | 'bigKa' | 'roll' | 'balloon'`;
   rolls and balloons carry positive `durationMs`; balloons carry `hitCount`.
 - `Song.beatmaps: Beatmap[]` lists only difficulties with real charts.
+- `BeatmapSource.convertedFrom?: 'osu-standard'` is an **additive** Developer B
+  field. It is only present when a Mode 0 osu!standard file was intentionally
+  mapped into taiko notes; native Mode 1 and demo charts omit it. No existing
+  field was renamed or removed, so Developer A's code is unaffected.
 - `SongSelection` is `{ songId, difficulty }`; `PlayableSelection` is the
   resolved `{ song, beatmap }` that gameplay consumes.
 - `HitEvent` is `{ kind, side, timestampMs, source }`.
@@ -95,15 +99,35 @@ selection. Keep route state in `App.tsx`; do not add global stores.
 ## Integration instructions
 
 1. `npm install` (China mirror: `--registry=https://registry.npmmirror.com`).
-2. `npm run dev` — Start screen at http://localhost:5173.
-3. Song List → Kello Beat → any difficulty → Play reaches the gameplay
-   skeleton; "Preview results →" fabricates a demo run to exercise Results.
-4. Developer A replaces the skeleton body with the real clock/loop; the
-   `onFinish(result)` boundary stays the same.
-5. Developer B wires the osu! importer into the library after verifying the
-   importer output with `npm run test:run`.
+   The `prepare` hook runs `npm run songs:import`.
+2. Put extracted osu! song folders under `audio/songs/<folder>/` (`.osu` +
+   audio + optional background), then run `npm run songs:import`.
+   `predev`, `prebuild` and `pretypecheck` also regenerate the manifest.
+3. `npm run dev` — Start screen at http://localhost:5173.
+4. Start → Song List → select a playable chart and difficulty → Play reaches
+   Developer A's gameplay skeleton. "Preview results →" fabricates a run to
+   exercise Results until the real loop lands.
+5. Developer A replaces the skeleton body with the real clock/loop; the
+   `onFinish(result)` boundary and `GameResult` fields stay the same.
 6. Hardware: see below. Keyboard must keep working while the device path is
    developed.
+
+### Developer B integration notes (2026-11-28)
+
+- The visible library is generated, not mocked: 3 local songs / 6 playable
+  charts from the supplied Mode 0 packs. Touch is Mode 3 (mania) and is
+  shown as unavailable. No native Mode 1 chart exists in the local packs,
+  though the importer fixtures cover native taiko, rolls, spinners and holds.
+- Commercial audio, copied covers and the generated manifest are gitignored.
+  A fresh clone without `audio/songs` builds with an empty library and the
+  Song List instructs how to import songs.
+- Song preview is Developer B's menu audio: one shared `Audio` element,
+  15 s limit, stops on song change/navigation/unmount. Do not add a second
+  preview or menu-click manager. Gameplay hit sounds stay with Developer A.
+- Shared additive changes by Developer B: `BeatmapSource.convertedFrom`,
+  extra `assets.ts` paths (`sfx`, song-list icons, results stars/UI), the
+  `screen-stage` fade wrapper in `base.css`, and `tsx`/`music-metadata`
+  dev dependencies for the manifest script.
 
 ## Hardware status
 
@@ -132,5 +156,12 @@ flashing before the app runs.
 - [ ] Keyboard-only play works; results match engine state exactly.
 - [ ] Hardware: connect/disconnect/protocol verified on the real device, or
       the UI says "not connected" and keyboard is used.
-- [ ] `npm run typecheck`, `npm run test:run`, `npm run build` all pass.
-- [ ] Screens match references at 1280×720 and 1600×900.
+- [x] Developer B navigation (Start → Song List → Play → Results → Retry /
+      Song List) works with keyboard and mouse; selected difficulty is kept.
+- [x] Song List uses generated local charts, search/category/sort/favorites,
+      valid-chart-only Play, and a preview that stops on navigation.
+- [x] Results renders the real `GameResult` (score, accuracy, combo,
+      Perfect/Good/Miss, rank) with count-up, medal, bear and confetti.
+- [x] `npm run typecheck`, `npm run test:run`, `npm run build` all pass.
+- [x] Developer B screens match references at 1280×720 and 1600×900.
+- [ ] Gameplay/audio/hardware criteria above remain Developer A's milestone.

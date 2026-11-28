@@ -10,9 +10,9 @@ import type {
 import { ASSETS } from '../assets'
 import { ScoreSession } from '../game/scoring'
 import { stageFill, stageUnlocked } from '../game/progress'
-import { isBig, isOrdinaryType } from '../game/config'
+import { TIMING, isBig, isOrdinaryType } from '../game/config'
 import { TARGET_RATIO, noteLeftPercent } from '../game/lane'
-import { SynthSongClock } from '../game/audio'
+import { SongAudioClock } from '../game/audio'
 import { MultiPointTracker } from '../game/input'
 import { KeyboardInputAdapter } from '../hardware/keyboard'
 import {
@@ -30,7 +30,7 @@ export interface GameplayScreenProps {
   onFinish: (result: GameResult) => void
 }
 
-type Phase = 'ready' | 'countdown' | 'playing' | 'paused' | 'finished'
+type Phase = GameStatus
 type Tone = 'perfect' | 'good' | 'miss' | 'roll' | 'balloon'
 
 const COUNTDOWN_MS = 3000
@@ -69,9 +69,12 @@ export default function GameplayScreen({
   onFinish,
 }: GameplayScreenProps) {
   const { song, beatmap } = selection
-  const endMs = song.durationMs
+  const endMs = Math.max(
+    song.durationMs,
+    ...beatmap.notes.map((note) => note.timeMs + (note.durationMs ?? 0) + TIMING.goodMs),
+  )
 
-  const [clock] = useState(() => new SynthSongClock())
+  const [clock] = useState(() => new SongAudioClock())
   const [hub] = useState(() => new M5StickHub(clock))
   const [sim] = useState(() => new BoardSimulator(clock))
   const [keyboard] = useState(() => new KeyboardInputAdapter(clock))
@@ -103,6 +106,10 @@ export default function GameplayScreen({
   const finishedRef = useRef(false)
   const specialRef = useRef(false)
   const finishRef = useRef<() => void>(() => {})
+  const launchIdRef = useRef(0)
+  const busyRef = useRef(false)
+  const [audioBusy, setAudioBusy] = useState(false)
+  const [audioError, setAudioError] = useState<string | null>(null)
 
   const [phase, setPhaseState] = useState<Phase>('ready')
   const setPhase = useCallback((next: Phase) => {
@@ -202,11 +209,12 @@ export default function GameplayScreen({
     finishedRef.current = true
     const run = runRef.current
     if (!run) return
-    run.session.update(endMs)
     for (const event of run.tracker.flush()) run.session.handleHit(event)
+    run.session.update(endMs)
+    clock.dispose()
     setPhase('finished')
     onFinish(run.session.toResult())
-  }, [endMs, onFinish, setPhase])
+  }, [clock, endMs, onFinish, setPhase])
 
   useEffect(() => {
     finishRef.current = finishRun
@@ -223,47 +231,87 @@ export default function GameplayScreen({
 
   const launch = useCallback(
     async (fresh: boolean) => {
+      if (busyRef.current) return
+      const launchId = ++launchIdRef.current
+      busyRef.current = true
+      setAudioBusy(true)
+      setAudioError(null)
       resetRun()
-      if (fresh) await clock.reset()
-      else await clock.prepare()
-      clock.start(beatmap.notes, song.bpm, song.durationMs, COUNTDOWN_MS)
-      sendBoardMode('left', 0)
-      sendBoardMode('right', 0)
-      setPhase('countdown')
+      setPhase('loading')
+      try {
+        if (fresh) await clock.reset(song.audioUrl)
+        else await clock.prepare(song.audioUrl)
+        if (launchId !== launchIdRef.current) return
+        clock.start(beatmap.notes, song.bpm, song.durationMs, COUNTDOWN_MS)
+        sendBoardMode('left', 0)
+        sendBoardMode('right', 0)
+        setPhase('countdown')
+      } catch (error) {
+        if (launchId !== launchIdRef.current) return
+        clock.dispose()
+        setAudioError(error instanceof Error ? error.message : 'Audio could not start.')
+        setPhase('error')
+      } finally {
+        if (launchId === launchIdRef.current) {
+          busyRef.current = false
+          setAudioBusy(false)
+        }
+      }
     },
-    [beatmap.notes, clock, resetRun, sendBoardMode, setPhase, song.bpm, song.durationMs],
+    [beatmap.notes, clock, resetRun, sendBoardMode, setPhase, song],
   )
 
-  const pauseRun = useCallback(() => {
-    if (phaseRef.current !== 'playing') return
+  const pauseRun = useCallback(async () => {
+    if (busyRef.current || (phaseRef.current !== 'playing' && phaseRef.current !== 'countdown')) return
+    busyRef.current = true
+    setAudioBusy(true)
     const run = runRef.current
     if (run) applyEvents(run.tracker.flush())
-    clock.pause()
     setPhase('paused')
     sendBoardMode('left', 0)
     sendBoardMode('right', 0)
+    try {
+      await clock.pause()
+    } catch (error) {
+      setAudioError(error instanceof Error ? error.message : 'Audio could not pause.')
+    } finally {
+      busyRef.current = false
+      setAudioBusy(false)
+    }
   }, [applyEvents, clock, sendBoardMode, setPhase])
 
-  const resumeRun = useCallback(() => {
-    if (phaseRef.current !== 'paused') return
-    clock.resume()
-    setPhase('playing')
+  const resumeRun = useCallback(async () => {
+    if (busyRef.current || phaseRef.current !== 'paused') return
+    const launchId = launchIdRef.current
+    busyRef.current = true
+    setAudioBusy(true)
+    setAudioError(null)
+    try {
+      await clock.resume()
+      if (launchId === launchIdRef.current) setPhase(clock.nowMs() < 0 ? 'countdown' : 'playing')
+    } catch (error) {
+      if (launchId === launchIdRef.current) {
+        setAudioError(error instanceof Error ? error.message : 'Audio could not resume.')
+      }
+    } finally {
+      if (launchId === launchIdRef.current) {
+        busyRef.current = false
+        setAudioBusy(false)
+      }
+    }
   }, [clock, setPhase])
 
   const restartRun = useCallback(() => {
     void launch(true)
   }, [launch])
 
-  // Input adapters -> tracker. Adapter presses stay unclassified until the
-  // simultaneous window closes, so both boards can form a DON.
   useEffect(() => {
     if (!runRef.current) runRef.current = makeRun()
     void keyboard.connect()
-    void sim.connect()
-    void hub.connectAuthorized()
     const feed = (event: HitEvent) => {
       if (phaseRef.current !== 'playing') return
-      runRef.current?.tracker.press(event)
+      if (event.source === 'keyboard') applyEvents([event])
+      else runRef.current?.tracker.press(event)
     }
     const unsubscribe = [keyboard.subscribe(feed), sim.subscribe(feed), hub.subscribe(feed)]
     const unsubscribeStatus = hub.subscribeStatus((statuses) => setBoards(statuses))
@@ -279,7 +327,7 @@ export default function GameplayScreen({
       void sim.disconnect()
       void hub.disconnect()
     }
-  }, [hub, keyboard, makeRun, pauseRun, sim])
+  }, [applyEvents, hub, keyboard, makeRun, pauseRun, sim])
 
   useEffect(() => {
     let raf = 0
@@ -373,7 +421,7 @@ export default function GameplayScreen({
   const accuracyText = state.accuracy === null ? '—' : `${state.accuracy.toFixed(1)}%`
   const countdown = Math.max(1, Math.ceil(-frame.now / 1000))
   const showOverlay =
-    phase === 'ready' || phase === 'paused' || phase === 'countdown'
+    phase === 'ready' || phase === 'loading' || phase === 'error' || phase === 'paused' || phase === 'countdown'
 
   const hitTag = (side: BoardSide) => {
     const glow = frame.glow[side]
@@ -511,8 +559,28 @@ export default function GameplayScreen({
                     balloon with 8 strikes.
                   </p>
                   <div className="gameplay__overlay-actions">
-                    <button className="pill-button" onClick={() => void launch(false)}>
-                      Start
+                    <button className="pill-button" disabled={audioBusy} onClick={() => void launch(false)}>
+                      {audioBusy ? 'Starting…' : 'Start'}
+                    </button>
+                    <button className="pill-button pill-button--quiet" onClick={onQuit}>
+                      Back
+                    </button>
+                  </div>
+                </div>
+              )}
+              {phase === 'loading' && (
+                <div className="panel gameplay__overlay-card" aria-live="polite">
+                  <h2>Getting ready…</h2>
+                  <p>Preparing the song clock.</p>
+                </div>
+              )}
+              {phase === 'error' && (
+                <div className="panel gameplay__overlay-card" role="alert">
+                  <h2>Couldn’t start</h2>
+                  <p>{audioError ?? 'Please try again.'}</p>
+                  <div className="gameplay__overlay-actions">
+                    <button className="pill-button" disabled={audioBusy} onClick={() => void launch(true)}>
+                      Try again
                     </button>
                     <button className="pill-button pill-button--quiet" onClick={onQuit}>
                       Back
@@ -681,6 +749,7 @@ function emptyState(songId: string, difficulty: GameState['difficulty'], duratio
     maxCombo: 0,
     counts: { perfect: 0, good: 0, miss: 0 },
     accuracy: null,
+    rank: null,
     progress: 0,
     stageFill: [0, 0, 0],
     rollHits: 0,

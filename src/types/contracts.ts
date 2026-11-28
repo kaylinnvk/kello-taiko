@@ -142,7 +142,7 @@ export interface JudgmentCounts {
   miss: number
 }
 
-export type GameStatus = 'countdown' | 'playing' | 'paused' | 'finished'
+export type GameStatus = 'ready' | 'loading' | 'countdown' | 'playing' | 'paused' | 'finished' | 'error'
 
 /** Live gameplay snapshot for the HUD (single source of truth: Dev A). */
 export interface GameState {
@@ -157,6 +157,7 @@ export interface GameState {
   counts: JudgmentCounts
   /** 0-100, or null while no ordinary note has been resolved. */
   accuracy: number | null
+  rank: Rank | null
   /** 0-1 completion progress for the three-stage bar. */
   progress: number
   /** Per-segment fill for the three-stage bar, each 0-1. */

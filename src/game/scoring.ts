@@ -9,7 +9,7 @@ import type {
   Note,
   Rank,
 } from '../types/contracts'
-import { SCORING, isBig, isOrdinaryType } from './config'
+import { SCORING, isOrdinaryType } from './config'
 import { findHitCandidate, isOverdue } from './judgment'
 import { clamp01, stageFill } from './progress'
 import { rankForAccuracy } from './rank'
@@ -64,7 +64,8 @@ export class ScoreSession {
   }
 
   /** Advance the judgment cursor: expire overdue ordinary notes as Miss. */
-  update(songTimeMs: number): void {
+  update(songTimeMs: number): Note[] {
+    const missed: Note[] = []
     this.lastSongTimeMs = Math.max(0, songTimeMs)
     while (this.cursor < this.notes.length) {
       const note = this.notes[this.cursor]
@@ -75,8 +76,10 @@ export class ScoreSession {
       if (!isOverdue(note, this.lastSongTimeMs)) break
       this.resolved.add(note.id)
       this.applyMiss()
+      missed.push(note)
       this.cursor += 1
     }
+    return missed
   }
 
   /** Resolve one fresh input event; callers must filter keyboard auto-repeat. */
@@ -93,12 +96,7 @@ export class ScoreSession {
     )
 
     if (candidate) {
-      // A large note struck with one hand still counts, but only scores Good;
-      // both hands inside the simultaneous window earn the full Perfect.
-      const judgment =
-        isBig(candidate.note.type) && !event.bothSides && candidate.judgment === 'perfect'
-          ? 'good'
-          : candidate.judgment
+      const judgment = candidate.judgment
       this.resolved.add(candidate.note.id)
       const points = SCORING[judgment]
       this.score += points
@@ -191,6 +189,7 @@ export class ScoreSession {
       maxCombo: this.maxCombo,
       counts: { ...this.counts },
       accuracy: this.accuracy,
+      rank: this.accuracy === null ? null : rankForAccuracy(this.accuracy),
       progress,
       stageFill: stageFill(progress),
       rollHits: this.rollHits,

@@ -298,7 +298,7 @@ export default function SongListScreen({
                           <small>{song.artist}</small>
                         </span>
                         <Stars count={highestStars(song)} />
-                        {!playable && <span className="song-list__badge">No taiko chart</span>}
+                        {!playable && <span className="song-list__badge">No chart yet</span>}
                       </button>
                       <button
                         className="song-list__favorite"
@@ -347,6 +347,8 @@ export default function SongListScreen({
                     className="song-list__preview-toggle"
                     data-playing={isPreviewing}
                     onClick={togglePreview}
+                    disabled={!selectedSong.audioUrl}
+                    title={selectedSong.audioUrl ? 'Preview local audio' : 'Demo audio is synthesized during gameplay'}
                     aria-pressed={isPreviewing}
                   >
                     {isPreviewing ? (

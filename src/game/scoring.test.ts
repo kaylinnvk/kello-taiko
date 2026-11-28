@@ -125,14 +125,14 @@ describe('ScoreSession', () => {
     expect(session.snapshot(0, 'playing').accuracy).toBeNull()
   })
 
-  it('scores a one-handed big note as Good, both sides as Perfect', () => {
+  it('scores big notes by timing with either one or both sides', () => {
     const single = new ScoreSession(
       makeBeatmap([{ id: 'a', timeMs: 1000, type: 'bigDon' }]),
       meta,
     )
     const resolution = single.handleHit(hit('don', 1030))
-    expect(resolution.kind === 'ordinary' && resolution.judgment).toBe('good')
-    expect(single.snapshot(1030, 'playing').score).toBe(500)
+    expect(resolution.kind === 'ordinary' && resolution.judgment).toBe('perfect')
+    expect(single.snapshot(1030, 'playing').score).toBe(1000)
 
     const both = new ScoreSession(
       makeBeatmap([{ id: 'b', timeMs: 1000, type: 'bigDon' }]),

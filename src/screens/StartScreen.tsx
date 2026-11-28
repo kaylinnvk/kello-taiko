@@ -177,8 +177,8 @@ export default function StartScreen({ onPlay, onSongList }: StartScreenProps) {
                     </span>
                   </li>
                   <li>
-                    <span className="start__help-keys">2×</span>
-                    <span>Hit both sides within 50 ms for a big note</span>
+                    <span className="start__help-keys">Big</span>
+                    <span>One matching Don/Ka strike is enough for a big note</span>
                   </li>
                   <li>
                     <span className="start__help-keys">Roll</span>

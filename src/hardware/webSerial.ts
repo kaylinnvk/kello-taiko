@@ -24,6 +24,8 @@ export interface BoardStatus {
 export type BoardStatusListener = (statuses: Record<BoardSide, BoardStatus>) => void
 
 const BAUD_RATE = 115200
+const HANDSHAKE_TIMEOUT_MS = 3000
+const MAX_LINE_LENGTH = 64
 const encoder = new TextEncoder()
 
 function emptyStatus(side: BoardSide): BoardStatus {
@@ -43,13 +45,25 @@ export function initialBoardStatuses(): Record<BoardSide, BoardStatus> {
   return { left: emptyStatus('left'), right: emptyStatus('right') }
 }
 
-interface Link {
-  status: BoardStatus
+interface Connection {
   port: SerialPort | null
   writer: WritableStreamDefaultWriter<Uint8Array> | null
   reader: ReadableStreamDefaultReader<Uint8Array> | null
   buffer: string
-  closing: boolean
+  discardingLine: boolean
+  lastSeq: number | null
+  handshake: {
+    resolve: (deviceId: string) => void
+    reject: (error: Error) => void
+    timer: ReturnType<typeof setTimeout>
+  } | null
+  pump: Promise<void> | null
+  cleanup: Promise<void> | null
+}
+
+interface Link {
+  status: BoardStatus
+  connection: Connection | null
 }
 
 const SIDES: BoardSide[] = ['left', 'right']
@@ -58,15 +72,15 @@ const SIDES: BoardSide[] = ['left', 'right']
  * Two M5Stick S3 boards over Web Serial (USB CDC).
  *
  * The protocol is line based, see firmware/M5StickS3_KelloTaiko:
- *   board -> host  `B,<deviceId>`            boot banner
- *   board -> host  `E,<kind>`                kind 0 = don, 1 = ka
+ *   board -> host  `B,<4 hex deviceId>`      boot banner
+ *   board -> host  `E,<seq>,<kind>`          uint16 seq; 0 = don, 1 = ka
  *   board -> host  `D,<pitch>,<roll>`        calibration debug (no scoring)
  *   host -> board  `S,<left|right>`          which side this board plays
  *   host -> board  `L,<mode>[,<a>,<b>]`      display the judged state
  *
  * The host stamps arrival time with the song clock: both boards share one
  * clock, which is what makes DON (simultaneous) detection possible. A board
- * never claims to be connected unless its port really opened.
+ * is connected only after a user-selected port sends the firmware banner.
  */
 export class M5StickHub implements InputAdapter {
   readonly id = 'm5stick'
@@ -74,8 +88,8 @@ export class M5StickHub implements InputAdapter {
 
   private readonly clock: SongClock
   private readonly links: Record<BoardSide, Link> = {
-    left: { status: emptyStatus('left'), port: null, writer: null, reader: null, buffer: '', closing: false },
-    right: { status: emptyStatus('right'), port: null, writer: null, reader: null, buffer: '', closing: false },
+    left: { status: emptyStatus('left'), connection: null },
+    right: { status: emptyStatus('right'), connection: null },
   }
   private readonly listeners = new Set<(event: HitEvent) => void>()
   private readonly statusListeners = new Set<BoardStatusListener>()
@@ -104,49 +118,67 @@ export class M5StickHub implements InputAdapter {
     }
   }
 
-  /** Opening the browser's port chooser needs a user gesture: call per side. */
+  /** Call directly from a click: requestPort must run before any await. */
   async connectSide(side: BoardSide): Promise<void> {
+    if (this.links[side].connection) return
     if (!M5StickHub.isSupported() || !navigator.serial) {
       this.fail(side, 'Web Serial is unavailable. Use Chrome or Edge on desktop.')
       return
     }
-    this.update(side, { state: 'connecting', error: null })
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+      this.fail(side, 'Connect each board using its button (a user gesture is required).')
+      return
+    }
+    const connection: Connection = {
+      port: null, writer: null, reader: null, buffer: '', discardingLine: false,
+      lastSeq: null, handshake: null, pump: null, cleanup: null,
+    }
+    this.links[side].connection = connection
+    this.update(side, { ...emptyStatus(side), state: 'connecting' })
+    if (!this.isCurrent(side, connection)) return
     try {
       const port = await navigator.serial.requestPort()
-      await this.openPort(side, port)
-    } catch (error) {
-      // A dismissed chooser is not an error worth showing in red.
-      const message = error instanceof Error ? error.message : String(error)
-      const cancelled = /No port selected/i.test(message) || /cancelled/i.test(message)
-      this.update(side, { state: 'disconnected', error: cancelled ? null : message })
-    }
-  }
-
-  /** Reopen ports the user already authorized for this site, without prompts. */
-  async connectAuthorized(): Promise<void> {
-    if (!M5StickHub.isSupported() || !navigator.serial) return
-    try {
-      const ports = await navigator.serial.getPorts()
-      const free = SIDES.filter((side) => this.links[side].status.state !== 'connected')
-      for (const [index, port] of ports.entries()) {
-        const side = free[index]
-        if (!side) break
-        await this.openPort(side, port)
+      if (!this.isCurrent(side, connection)) return
+      await port.open({ baudRate: BAUD_RATE })
+      // The chooser/open cannot be aborted by Web Serial. A cancelled attempt
+      // must close a late-opened port without touching any newer connection.
+      if (!this.isCurrent(side, connection)) {
+        await port.close()
+        return
+      }
+      connection.port = port
+      if (!port.readable || !port.writable) {
+        throw new Error('The selected port has no readable/writable serial transport.')
+      }
+      connection.writer = port.writable.getWriter()
+      connection.reader = port.readable.getReader()
+      const banner = this.waitForBanner(connection)
+      connection.pump = this.pump(side, connection, connection.reader)
+      const deviceId = await banner
+      if (!this.isCurrent(side, connection)) return
+      await connection.writer.write(encoder.encode(`S,${side}\n`))
+      if (this.isCurrent(side, connection)) {
+        this.update(side, { state: 'connected', deviceId, error: null })
       }
     } catch (error) {
+      if (!this.isCurrent(side, connection)) return
       const message = error instanceof Error ? error.message : String(error)
-      this.update('left', { error: message })
+      // A dismissed chooser is not an error worth showing in red.
+      const cancelled = /No port selected/i.test(message) || /cancelled/i.test(message)
+      await this.stopConnection(side, connection, cancelled ? null : message)
     }
   }
 
-  /** Implements the shared interface: reopen authorized boards only. */
+  /** Compatibility hook for existing callers; never reopen arbitrary ports. */
+  async connectAuthorized(): Promise<void> {
+    // Only connectSide, called by a user for an explicit side, may open a port.
+  }
+
+  /** The shared interface cannot choose a board side or supply a gesture. */
   async connect(): Promise<void> {
-    await this.connectAuthorized()
-    if (this.getState() !== 'connected') {
-      throw new Error(
-        'Use the “Connect left board” / “Connect right board” buttons: the browser port chooser needs a click per board.',
-      )
-    }
+    throw new Error(
+      'Use the “Connect left board” / “Connect right board” buttons: the browser port chooser needs a click per board.',
+    )
   }
 
   async disconnect(): Promise<void> {
@@ -174,111 +206,162 @@ export class M5StickHub implements InputAdapter {
     await Promise.all(targets.map((target) => this.write(target, line)))
   }
 
-  private async openPort(side: BoardSide, port: SerialPort): Promise<void> {
-    const link = this.links[side]
-    if (link.port) await this.closeSide(side)
-    this.update(side, { state: 'connecting', error: null })
-    try {
-      await port.open({ baudRate: BAUD_RATE })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.update(side, { state: 'error', error: message })
-      return
-    }
-    link.port = port
-    link.writer = port.writable ? port.writable.getWriter() : null
-    link.buffer = ''
-    link.closing = false
-    this.update(side, { state: 'connected', error: null })
-    void this.write(side, `S,${side}`)
-    void this.pump(side, port)
+  private isCurrent(side: BoardSide, connection: Connection): boolean {
+    return this.links[side].connection === connection
   }
 
-  private async pump(side: BoardSide, port: SerialPort): Promise<void> {
-    const link = this.links[side]
-    if (!port.readable) return
-    const reader = port.readable.getReader()
-    link.reader = reader
+  private waitForBanner(connection: Connection): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        connection.handshake = null
+        reject(new Error('No valid M5Stick firmware banner received (handshake timed out).'))
+      }, HANDSHAKE_TIMEOUT_MS)
+      connection.handshake = { resolve, reject, timer }
+    })
+  }
+
+  private async pump(
+    side: BoardSide,
+    connection: Connection,
+    reader: ReadableStreamDefaultReader<Uint8Array>,
+  ): Promise<void> {
     const decoder = new TextDecoder()
+    let failure: string | null = null
     try {
-      for (;;) {
+      while (this.isCurrent(side, connection)) {
         const { value, done } = await reader.read()
-        if (done) break
+        if (done || !this.isCurrent(side, connection)) break
         if (!value) continue
-        link.buffer += decoder.decode(value, { stream: true })
-        const lines = link.buffer.split('\n')
-        link.buffer = lines.pop() ?? ''
-        for (const raw of lines) this.handleLine(side, raw.trim())
+        // Bound the partial line, including across chunks. Discard an entire
+        // overlong line so its suffix cannot masquerade as a banner or strike.
+        for (const char of decoder.decode(value, { stream: true })) {
+          if (!this.isCurrent(side, connection)) break
+          if (char === '\n') {
+            if (!connection.discardingLine) {
+              const line = connection.buffer.replace(/\r$/, '')
+              this.handleLine(side, connection, line)
+            }
+            connection.buffer = ''
+            connection.discardingLine = false
+          } else if (!connection.discardingLine) {
+            if (connection.buffer.length >= MAX_LINE_LENGTH) {
+              connection.buffer = ''
+              connection.discardingLine = true
+            } else {
+              connection.buffer += char
+            }
+          }
+        }
       }
     } catch (error) {
-      if (!link.closing) {
-        const message = error instanceof Error ? error.message : String(error)
-        this.update(side, { state: 'error', error: message })
-      }
+      failure = error instanceof Error ? error.message : String(error)
     } finally {
       reader.releaseLock()
-      if (link.reader === reader) link.reader = null
-      if (!link.closing) this.update(side, { state: 'disconnected' })
+      connection.reader = null
+      if (this.isCurrent(side, connection)) {
+        const message = failure ?? (connection.handshake ? 'Serial port disconnected before the firmware handshake.' : null)
+        // Do not await cleanup here: cleanup waits for this pump to finish.
+        void this.stopConnection(side, connection, message)
+      }
     }
   }
 
-  private handleLine(side: BoardSide, line: string): void {
-    if (!line) return
-    const [tag, first, second] = line.split(',')
-    if (tag === 'B') {
-      this.update(side, { deviceId: first || null })
+  private handleLine(side: BoardSide, connection: Connection, line: string): void {
+    const banner = /^B,([0-9a-fA-F]{4})$/.exec(line)
+    if (banner && connection.handshake) {
+      const handshake = connection.handshake
+      connection.handshake = null
+      clearTimeout(handshake.timer)
+      handshake.resolve(banner[1])
       return
     }
-    if (tag === 'D') {
-      this.update(side, {
-        pitchDeg: Number.parseFloat(first) || 0,
-        rollDeg: Number.parseFloat(second) || 0,
-      })
+    if (this.links[side].status.state !== 'connected') return
+    const telemetry = /^D,(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(line)
+    if (telemetry) {
+      const pitchDeg = Number(telemetry[1])
+      const rollDeg = Number(telemetry[2])
+      if (Number.isFinite(pitchDeg) && Number.isFinite(rollDeg) && Math.abs(pitchDeg) <= 180 && Math.abs(rollDeg) <= 180) {
+        this.update(side, { pitchDeg, rollDeg })
+      }
       return
     }
-    if (tag !== 'E') return
-    const kind = first === '1' ? 'ka' : 'don'
-    this.update(side, { lastKind: kind, lastAt: Date.now() })
+    const strike = /^E,(0|[1-9]\d{0,4}),([01])$/.exec(line)
+    if (!strike) return
+    const seq = Number(strike[1])
+    if (seq > 65535) return
+    if (connection.lastSeq !== null) {
+      // uint16 firmware sequence wraps at 65535. Ignore duplicates and stale
+      // replayed strikes, while allowing forward gaps and wraparound.
+      const advance = (seq - connection.lastSeq + 65536) % 65536
+      if (advance === 0 || advance >= 32768) return
+    }
+    connection.lastSeq = seq
+    const kind = strike[2] === '1' ? 'ka' : 'don'
     const event: HitEvent = {
       kind,
       timestampMs: this.clock.nowMs(),
       source: 'device',
       boardId: side,
     }
+    this.update(side, { lastKind: kind, lastAt: Date.now() })
+    if (!this.isCurrent(side, connection)) return
     for (const listener of this.listeners) listener(event)
   }
 
   private async write(side: BoardSide, line: string): Promise<void> {
-    const writer = this.links[side].writer
-    if (!writer) return
+    const connection = this.links[side].connection
+    if (!connection?.writer || this.links[side].status.state !== 'connected') return
     try {
-      await writer.write(encoder.encode(`${line}\n`))
-    } catch {
-      /* a closed port is reported by the read loop */
+      await connection.writer.write(encoder.encode(`${line}\n`))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      await this.stopConnection(side, connection, message)
     }
   }
 
-  private async closeSide(side: BoardSide): Promise<void> {
-    const link = this.links[side]
-    link.closing = true
+  /** Also cancels a pending chooser/open/handshake for this side. */
+  async closeSide(side: BoardSide): Promise<void> {
+    const connection = this.links[side].connection
+    if (connection) await this.stopConnection(side, connection, null)
+    else this.update(side, emptyStatus(side))
+  }
+
+  private async stopConnection(side: BoardSide, connection: Connection, error: string | null): Promise<void> {
+    if (this.isCurrent(side, connection)) {
+      this.links[side].connection = null
+      this.update(side, { ...emptyStatus(side), state: error ? 'error' : 'disconnected', error })
+    }
+    if (connection.handshake) {
+      clearTimeout(connection.handshake.timer)
+      connection.handshake.reject(new Error(error ?? 'Connection cancelled.'))
+      connection.handshake = null
+    }
+    connection.cleanup ??= this.release(connection)
+    await connection.cleanup
+  }
+
+  private async release(connection: Connection): Promise<void> {
     try {
-      if (link.reader) {
-        await link.reader.cancel()
-      }
-      if (link.writer) {
-        link.writer.releaseLock()
-      }
-      if (link.port) {
-        await link.port.close()
-      }
+      await connection.reader?.cancel()
+    } catch {
+      /* already unplugged */
+    }
+    await connection.pump
+    try {
+      await connection.writer?.abort()
+    } catch {
+      /* already unplugged */
+    } finally {
+      connection.writer?.releaseLock()
+      connection.writer = null
+    }
+    try {
+      await connection.port?.close()
     } catch {
       /* already closed or unplugged */
     } finally {
-      link.port = null
-      link.writer = null
-      link.reader = null
-      link.closing = false
-      this.update(side, { state: 'disconnected', deviceId: null })
+      connection.port = null
+      connection.buffer = ''
     }
   }
 

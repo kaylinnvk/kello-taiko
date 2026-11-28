@@ -92,10 +92,24 @@ export type InputSource = 'keyboard' | 'device'
 /**
  * Normalized input event. `timestampMs` is calibrated song time (ms from
  * audio start), already corrected by the adapter/clock.
+ *
+ * `boardId` identifies the physical input ("left" / "right" M5Stick, or
+ * "keyboard"). When both boards strike the same kind inside the simultaneous
+ * window the host emits one event with `bothSides: true` and
+ * `boardId: 'both'` — a DON.
  */
 export interface HitEvent {
   kind: 'don' | 'ka'
-  side: Side
+  timestampMs: number
+  source: InputSource
+  boardId: string
+  bothSides?: boolean
+}
+
+/** A raw, unclassified press from one board/input. */
+export interface BoardPress {
+  boardId: string
+  kind: 'don' | 'ka'
   timestampMs: number
   source: InputSource
 }

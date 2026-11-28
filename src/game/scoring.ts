@@ -9,7 +9,7 @@ import type {
   Note,
   Rank,
 } from '../types/contracts'
-import { SCORING, isOrdinaryType } from './config'
+import { SCORING, isBig, isOrdinaryType } from './config'
 import { findHitCandidate, isOverdue } from './judgment'
 import { clamp01, stageFill } from './progress'
 import { rankForAccuracy } from './rank'
@@ -55,6 +55,10 @@ export class ScoreSession {
     this.update(0)
   }
 
+  isResolved(noteId: string): boolean {
+    return this.resolved.has(noteId)
+  }
+
   get ordinaryTotal(): number {
     return this.notes.reduce((total, note) => (isOrdinaryType(note.type) ? total + 1 : total), 0)
   }
@@ -89,15 +93,21 @@ export class ScoreSession {
     )
 
     if (candidate) {
+      // A large note struck with one hand still counts, but only scores Good;
+      // both hands inside the simultaneous window earn the full Perfect.
+      const judgment =
+        isBig(candidate.note.type) && !event.bothSides && candidate.judgment === 'perfect'
+          ? 'good'
+          : candidate.judgment
       this.resolved.add(candidate.note.id)
-      const points = SCORING[candidate.judgment]
+      const points = SCORING[judgment]
       this.score += points
-      this.counts[candidate.judgment] += 1
+      this.counts[judgment] += 1
       this.combo += 1
       this.maxCombo = Math.max(this.maxCombo, this.combo)
       return {
         kind: 'ordinary',
-        judgment: candidate.judgment,
+        judgment,
         note: candidate.note,
         points,
       }
@@ -127,6 +137,30 @@ export class ScoreSession {
       this.totalBalloonHits += 1
       this.score += hits <= required ? SCORING.balloonHit : 0
       return { kind: 'balloon', hits: Math.min(hits, required), required }
+    }
+    return null
+  }
+
+  /** Hits landed inside one balloon interval, for the live HUD. */
+  balloonHitsFor(noteId: string): number {
+    return this.balloonHits.get(noteId) ?? 0
+  }
+
+  /** The balloon whose interval contains `songTimeMs`, if any. */
+  activeBalloon(
+    songTimeMs: number,
+  ): { note: Note; hits: number; required: number; endMs: number } | null {
+    for (const note of this.notes) {
+      if (note.type !== 'balloon') continue
+      const endMs = note.timeMs + (note.durationMs ?? 0)
+      if (songTimeMs >= note.timeMs && songTimeMs <= endMs) {
+        return {
+          note,
+          hits: this.balloonHits.get(note.id) ?? 0,
+          required: note.hitCount ?? 0,
+          endMs,
+        }
+      }
     }
     return null
   }

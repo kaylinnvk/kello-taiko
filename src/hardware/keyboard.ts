@@ -31,7 +31,7 @@ export class KeyboardInputAdapter implements InputAdapter {
     event.preventDefault()
     const hit: HitEvent = {
       kind: binding.kind,
-      side: binding.side,
+      boardId: binding.side,
       timestampMs: this.clock.nowMs(),
       source: 'keyboard',
     }

@@ -99,16 +99,13 @@ selection. Keep route state in `App.tsx`; do not add global stores.
 ## Integration instructions
 
 1. `npm install` (China mirror: `--registry=https://registry.npmmirror.com`).
-   The `prepare` hook runs `npm run songs:import`.
-2. Put extracted osu! song folders under `audio/songs/<folder>/` (`.osu` +
-   audio + optional background), then run `npm run songs:import`.
-   `predev`, `prebuild` and `pretypecheck` also regenerate the manifest.
-3. `npm run dev` — Start screen at http://localhost:5173.
-4. Start → Song List → select a playable chart and difficulty → Play reaches
-   Developer A's gameplay skeleton. "Preview results →" fabricates a run to
-   exercise Results until the real loop lands.
-5. Developer A replaces the skeleton body with the real clock/loop; the
-   `onFinish(result)` boundary and `GameResult` fields stay the same.
+2. `npm run dev` — Start screen at http://localhost:5173.
+3. Song List → Kello Beat → any difficulty → Play reaches the gameplay
+   screen; press Start to run the audio clock and keyboard input.
+4. Gameplay wiring is complete: clock, countdown, scrolling notes, live
+   judgments, pause/restart, results. Keep the `onFinish(result)` boundary.
+5. Developer B wires the osu! importer into the library after verifying the
+   importer output with `npm run test:run`.
 6. Hardware: see below. Keyboard must keep working while the device path is
    developed.
 
@@ -131,14 +128,28 @@ selection. Keep route state in `App.tsx`; do not add global stores.
 
 ## Hardware status
 
-The workshop device is an M5Stack StickS3 (ESP32-S3, BMI270 IMU, screen,
-side buttons) already flashed with `M5StickS3_HelloQoder` for a smoke test.
-Transport (USB-CDC/Web Serial vs. Wi-Fi/WebSocket) and the action message
-format are **not yet inspected**. `src/hardware/m5Stick.ts` therefore reports
-`disconnected` and refuses to connect; no UI shows a green device indicator.
-Inspect the board and firmware with the team before choosing the transport,
-then implement `M5StickInputAdapter` and document the mapping and the
-calibration (hit → song time) in `docs/hardware.md`.
+Two M5Stack StickS3 boards, one per drum side. The game talks to both over
+**Web Serial** (Chromium, USB-CDC, 115200 baud) through
+`src/hardware/webSerial.ts` (`M5StickHub`): the browser owns the clock and
+stamps each press on arrival, which is what lets the host fuse two boards
+into a DON. The firmware lives in `firmware/M5StickS3_KelloTaiko` and is
+documented in `docs/hardware.md`.
+
+- Every press is sent as `E,<seq>,<kind>` (0 don, 1 ka); the board classifies
+  don/ka by IMU attitude (level vs. tilted ≥22°) at the strike impulse.
+- The host sends `L,<mode>[,a,b]` so each board color-codes what was judged
+  (red DON, blue KA, rainbow DON, amber roll, yellow balloon).
+- The UI has one *Connect* button per side because Chrome requires a user
+  gesture per port; connected boards show their real state and device id.
+- `HitEvent` now carries `boardId` and optional `bothSides` instead of
+  `side`; keyboard presses report `boardId: left|right` (F/J, D/K).
+- A clearly-labeled on-screen **simulator** (L/R Don/Ka pads) exercises the
+  same two-board path when hardware is not attached.
+
+**Still unverified:** the firmware has been compiled for
+`m5stack:esp32:m5stack_sticks3` but not flashed or played against the web
+app. Tilt axis, strike threshold (`STRIKE_G`) and `KA_TILT_DEG` need a real
+board; treat the current values as starting points.
 
 Note for whoever flashes firmware: the StickS3 enters download mode only by
 holding power until the green LED blinks, and needs a power-cycle after

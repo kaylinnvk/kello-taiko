@@ -1,11 +1,8 @@
 # Kello Taiko
 
 A two-person workshop project: a Taiko no Tatsujin-inspired browser rhythm
-game with M5Stack controllers, built in 90 minutes alongside the supplied
-design pack. Developer B's Start, Song List and Results screens are
-implemented against the real local song library; Developer A's gameplay
-screen is still the integration skeleton, so this is not yet the finished
-game.
+game with two M5Stack controllers. The gameplay loop is playable with the
+keyboard, two flashable StickS3 boards or a built-in board simulator.
 
 Read `PRODUCT.md` (rules), `DESIGN.md` (visual direction), `AGENTS.md`
 (working rules) and `COLLABORATION.md` (ownership, contracts, branches).
@@ -21,22 +18,31 @@ npm run test:run
 npm run build
 ```
 
-Requires Node 20.19+ (tested on Node 22). `songs:import` also runs
-automatically before `dev`, `build`, `typecheck`, `test:run` and on install.
-The kit's songs are commercial audio and are gitignored; see
-[Local songs](#local-songs).
+Requires Node 20.19+ (tested on Node 22).
 
-## Controls (keyboard)
+## Controls
+
+Keyboard (always active):
 
 | Action | Keys |
 |---|---|
 | Don | `F` (left) / `J` (right) |
 | Ka | `D` (left) / `K` (right) |
-| Big Don / Big Ka | hit both sides within 50 ms |
+| Big Don / Big Ka | both sides within 50 ms |
 | Drum roll | keep hitting inside the yellow tail |
-| Balloon | hit the required count before it expires |
+| Balloon | 8 hits before the yellow balloon expires |
 
-M5Stack hardware mapping is **not** implemented yet; see below.
+M5Stick S3 boards (one per side): hold the stick level and swing **down** for
+Don, roll it sideways (≥22°) and swing for Ka. Striking with both boards at
+once is a DON. Each board screen color-codes the hit (red Don, blue Ka,
+rainbow DON, amber roll, yellow balloon with progress).
+
+Web Serial requires Chrome or Edge on desktop. The gameplay screen has one
+*Connect* button per board (the browser asks for a port on each); connected
+boards show their real state. A clearly labeled on-screen simulator
+(*Simulator → On*) exposes L/R Don/Ka pads when no hardware is attached.
+Firmware source and flash steps: `firmware/M5StickS3_KelloTaiko` and
+`docs/hardware.md`.
 
 ## Repository layout
 
@@ -46,10 +52,9 @@ src/
   app/routes.ts      Route union (navigation contract)
   screens/           Start, SongList, Gameplay, Results (+ CSS each)
   components/        shared UI (added as needed)
-  game/              config, judgment, scoring (ScoreSession), progress, rank, tests
-  data/              generated song library, osu!taiko importer + tests
-  data/generated/    generated manifest (gitignored, rebuilt from audio/songs)
-  hardware/          keyboard adapter, M5Stick adapter (stub)
+  game/              audio clock, lane math, multi-point input, scoring, progress
+  data/              mock song library, demo chart, osu!taiko importer + tests
+  hardware/          keyboard, two-board Web Serial hub, board simulator
   styles/            tokens.css (design tokens), base.css (globals)
   types/contracts.ts shared domain contracts
   assets.ts          central asset paths
@@ -106,52 +111,61 @@ Importer rules:
 
 Done:
 
-- Vite + React + TS toolchain with dev/build/lint/typecheck/test scripts and
-  generated local-song library.
-- Design tokens, asset path constants, shared contracts, and the pure,
-  unit-tested `ScoreSession` scoring/progress engine.
-- Developer B screens using the supplied artwork: Start (animated menu,
-  settings/help dialogs), Song List (real songs, search, category, sort,
-  favorites, difficulty, audio preview), Results (real `GameResult`,
-  score count-up, rank medal, bear, confetti, Retry/Song List).
-- End-to-end navigation with a screen transition; keyboard and mouse work.
-- Honest keyboard/device status on the gameplay skeleton.
+- Vite + React + TS toolchain with dev/build/lint/typecheck/test scripts.
+- Design tokens, asset path constants, shared `Song`/`Beatmap`/`Note`/
+  `HitEvent`/`InputAdapter`/`GameState`/`GameResult` contracts.
+- Pure, unit-tested `ScoreSession` implementing the PRODUCT.md scoring,
+  combo, accuracy, roll/balloon and three-stage progress rules.
+- Mock song library with one playable Web-Audio-demo chart (Kello Beat,
+  Easy/Normal); placeholder songs are visibly unplayable.
+- osu!taiko importer structure: metadata, BPM, circles→don/ka/finishers and
+  spinners→rolls; slider timing is reported as unsupported, not guessed.
+- Full gameplay loop: audio-clock timing (synthesized demo track), countdown,
+  scrolling notes with roll tails and a balloon counter, live judgments,
+  combo/score/accuracy, three-stage progress, pause/restart/quit, results.
+- Two-board input: Web Serial hub with per-board connection state, DON
+  fusion inside the 50 ms window, keyboard fallback and a labeled simulator.
+- Board firmware (`firmware/M5StickS3_KelloTaiko`): BMI270 strike detection,
+  tilt-based don/ka, color-coded screen and the serial protocol.
 
-Not implemented yet (Developer A's milestone):
+Remaining work (Developer B track and stretch):
 
-- Audio clock, countdown, scrolling notes, live judgments, pause/retry
-  cleanup, drum animations, and real keyboard hardware input handling.
-- M5Stick transport/protocol; the UI still reports "not connected".
-- Settings volume is disabled until the gameplay audio layer exposes volume.
+- Real song library and importer UI, favorites/search, results polish,
+  transitions.
+- Audio: no licensed audio ships here; the demo track is synthesized with
+  Web Audio and needs a matching deterministic chart. Imported osu! songs
+  need an audio URL before they can be played on the audio clock.
 
 ## M5Stack hardware
 
 The workshop board is an M5Stack StickS3 (ESP32-S3, 8 MB flash, 8 MB PSRAM,
-135×240 display, BMI270 IMU). The smoke test sketch is
-`src/HelloQoder/HelloQoder.ino` / `M5StickS3_HelloQoder` and prints
-"Hello,Qoder" on screen.
+135×240 display, BMI270 IMU). Flash the game firmware in
+`firmware/M5StickS3_KelloTaiko` to each of the two boards:
+
+```bash
+arduino-cli compile --fqbn m5stack:esp32:m5stack_sticks3 firmware/M5StickS3_KelloTaiko
+arduino-cli upload  --fqbn m5stack:esp32:m5stack_sticks3 -p <PORT> firmware/M5StickS3_KelloTaiko
+```
 
 - Toolchain: `arduino-cli` with the jihulab ESP32 mirror and M5Stack's China
   board index; board `m5stack:esp32:m5stack_sticks3`.
 - Flashing: hold the power button until the green LED blinks (download
   mode), upload, then power-cycle the board to run the app.
-- Transport and message format for the rhythm controller are **not yet
-  inspected**. `src/hardware/m5Stick.ts` reports `disconnected` and refuses
-  to connect until the device protocol is confirmed — never fake a
-  connection. Keyboard remains the supported input path.
+- The firmware is already flashed on both workshop boards (2026-11-28). At
+  boot, hold each board in its playing pose for ~1.2 s while the screen says
+  `HOLD STILL`; that pose is "level" and tilting past 22° switches to Ka.
+- The A button always sends a strike, so soft swings cannot block a run.
+- The serial protocol, tuning (`STRIKE_G`, `KA_TILT_DEG`) and the honest
+  connection states are documented in `docs/hardware.md`.
 
 ## Limitations
 
 - No backend, database, login or online leaderboard by design.
-- Commercial song audio is not bundled. The local run uses the kit provided
-  in the workspace; a fresh clone starts with an empty library.
-- The supplied packs are Mode 0/Mode 3 only. Standard charts are converted
-  and labelled; mania charts are not playable. No balloons can be produced
-  without an explicit hit count.
-- Category assignment is currently `Pop` for the kit's songs; there is no
-  metadata editor or import UI.
-- Developer B screens were checked at 1280×720 and 1600×900 in headless
-  Chrome; other viewports and real-device rendering are unverified.
-- Gameplay remains a skeleton and hardware integration is unverified on the
-  real device. The menu font falls back to the system rounded sans because
-  no licensed font file ships with the kit.
+- No audio or osu! files are bundled; the importer has only been tested with
+  an inline fixture.
+- Screens were checked at 1280×720 in the in-app browser; other viewports
+  were not pixel-compared against every reference yet.
+- Firmware is flashed on both boards; two-board Web Serial play was **not**
+  exercised in this session (the browser port picker needs a real click).
+- The M5Stick cannot sense which drum part was hit; Don/Ka come from how the
+  stick is held at impact (see `docs/hardware.md`).

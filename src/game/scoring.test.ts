@@ -23,7 +23,7 @@ function makeBeatmap(notes: Note[]): Beatmap {
 }
 
 function hit(kind: 'don' | 'ka', timestampMs: number): HitEvent {
-  return { kind, side: 'right', timestampMs, source: 'keyboard' }
+  return { kind, boardId: 'right', timestampMs, source: 'keyboard' }
 }
 
 describe('ScoreSession', () => {
@@ -125,14 +125,35 @@ describe('ScoreSession', () => {
     expect(session.snapshot(0, 'playing').accuracy).toBeNull()
   })
 
-  it('accepts a single correct hit for large notes', () => {
-    const session = new ScoreSession(
+  it('scores a one-handed big note as Good, both sides as Perfect', () => {
+    const single = new ScoreSession(
       makeBeatmap([{ id: 'a', timeMs: 1000, type: 'bigDon' }]),
       meta,
     )
-    const resolution = session.handleHit(hit('don', 1030))
-    expect(resolution.kind === 'ordinary' && resolution.judgment).toBe('perfect')
-    expect(session.snapshot(1030, 'playing').score).toBe(1000)
+    const resolution = single.handleHit(hit('don', 1030))
+    expect(resolution.kind === 'ordinary' && resolution.judgment).toBe('good')
+    expect(single.snapshot(1030, 'playing').score).toBe(500)
+
+    const both = new ScoreSession(
+      makeBeatmap([{ id: 'b', timeMs: 1000, type: 'bigDon' }]),
+      meta,
+    )
+    const merged = both.handleHit({ ...hit('don', 1005), bothSides: true, boardId: 'both' })
+    expect(merged.kind === 'ordinary' && merged.judgment).toBe('perfect')
+    expect(both.snapshot(1005, 'playing').score).toBe(1000)
+  })
+
+  it('reports balloon progress for the live HUD', () => {
+    const session = new ScoreSession(
+      makeBeatmap([
+        { id: 'balloon', timeMs: 1000, type: 'balloon', durationMs: 5000, hitCount: 4 },
+      ]),
+      meta,
+    )
+    session.handleHit(hit('don', 1200))
+    expect(session.balloonHitsFor('balloon')).toBe(1)
+    expect(session.activeBalloon(1500)?.required).toBe(4)
+    expect(session.activeBalloon(900)).toBeNull()
   })
 })
 

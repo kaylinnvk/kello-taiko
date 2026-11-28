@@ -21,8 +21,10 @@ function makeNotes(): Note[] {
 
   for (let bar = 0; bar < 12; bar += 1) {
     const pattern = patterns[bar % patterns.length]
-    pattern.forEach((kind, step) => push(bar * 4 + step, kind))
-    if (bar % 4 === 3) push(bar * 4 + 4, 'bigDon')
+    pattern.forEach((kind, step) => {
+      const type = bar % 4 === 3 && step === 3 ? 'bigDon' : kind
+      push(bar * 4 + step, type)
+    })
   }
 
   push(56, 'don')
@@ -33,6 +35,10 @@ function makeNotes(): Note[] {
   push(66, 'don')
   push(67, 'ka')
   push(68, 'bigDon')
+  push(72, 'balloon', { durationMs: 4000, hitCount: 8 })
+  push(84, 'don')
+  push(85, 'bigKa')
+  push(86, 'don')
 
   return notes
 }
@@ -43,7 +49,9 @@ if (chartIssues.length > 0) {
   throw new Error(`Demo chart is invalid: ${chartIssues.join('; ')}`)
 }
 
-const easyNotes = demoNotes.filter((note, index) => index % 2 === 0 || note.type.startsWith('big'))
+const easyNotes = demoNotes
+  .filter((note) => note.type !== 'balloon')
+  .filter((note, index) => index % 2 === 0 || note.type.startsWith('big'))
 
 export const DEMO_BEATMAPS: Beatmap[] = [
   {

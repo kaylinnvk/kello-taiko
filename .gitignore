@@ -1,0 +1,37 @@
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.code-workspace
+
+# Local environment files and logs
+.env
+.env.*
+!.env.example
+*.log
+logs/
+
+# Web build artifacts and dependencies
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Arduino IDE/CLI downloads, board packages, and third-party libraries
+src/arduino-data/
+src/arduino-user/
+src/tools/arduino-cli.exe
+src/tools/arduino-cli.zip
+
+# Arduino compilation output
+src/build/
+src/HelloQoder/build/
+*.ino.eep
+*.ino.elf
+*.ino.hex
+*.ino.map
+
+# Local song files and beatmap assets (do not distribute commercial audio)
+/audio/

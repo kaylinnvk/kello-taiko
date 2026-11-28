@@ -1,0 +1,11 @@
+board_manager:
+  additional_urls:
+    - https://jihulab.com/esp-mirror/espressif/arduino-esp32/-/raw/gh-pages/package_esp32_index_cn.json
+directories:
+  data: D:\DATA\CUHKSZ\QoderHardwareLab\arduino-data
+  downloads: D:\DATA\CUHKSZ\QoderHardwareLab\arduino-data\staging
+  user: D:\DATA\CUHKSZ\QoderHardwareLab\arduino-user
+library:
+  enable_unsafe_install: true
+logging:
+  level: info

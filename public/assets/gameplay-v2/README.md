@@ -1,0 +1,6 @@
+# KELLO TAIKO — cohesive gameplay assets
+Use reference/mockup.png for layout (not as a game background). All UI SVG panels are blank. Overlay live text for song, artist, score, combo, difficulty, judgment and connection. Use CSS font-weight 800 and rounded font. Scale notes by CSS (small 100px, large 150px on reference canvas); move right to left with audio time. Use roll-head + stretchable roll-tail. Mirror/rotate sticks as required.
+
+Progress: layer the three empty SVGs in the same 1000×100 box. Layer each corresponding fill SVG above it and clip horizontally to the current segment fraction (bounds x=10–300, 300–610, 610–980). Overlay milestone SVGs, switching locked to unlocked independently. Three equal song-time thresholds (1/3, 2/3, end) are a suggested default, not fixed game rules.
+
+PNG character, drum, sticks and notes are manually masked crops of the flattened latest mockup, so edges or occluded portions may be imperfect; some glow/background may remain. Cover is illustrative reference only. Logo is the supplied original. Blank panels, lane, target, icons and progress are vector recreations; decorative background and waves are reused from the earlier start-screen pack, not exact extraction. No audio, beatmaps or engine included.

@@ -1,0 +1,238 @@
+.results__content {
+  gap: 14px;
+}
+
+.results__confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: var(--z-decorations);
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.results__header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.results__logo {
+  height: clamp(54px, 10vh, 110px);
+}
+
+.results__heading {
+  flex: 1;
+  text-align: center;
+  font-size: clamp(34px, 5vw, 76px);
+  color: var(--color-cream);
+  letter-spacing: 0.04em;
+  -webkit-text-stroke: 3px var(--color-ink);
+  text-shadow: 0 6px 0 rgb(80 48 100 / 30%);
+  padding-right: 10%;
+}
+
+.results__song {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 26px 10px 10px;
+  border-radius: var(--radius-pill);
+  align-self: center;
+  width: min(60vw, 820px);
+}
+
+.results__song > img {
+  width: 92px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 3px solid var(--color-ink);
+}
+
+.results__song > div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.results__song small {
+  opacity: 0.7;
+}
+
+.results__song-diff {
+  margin-left: auto;
+  align-items: flex-end;
+  gap: 4px !important;
+}
+
+.results__stars {
+  display: flex;
+  flex-direction: row;
+  gap: 2px;
+}
+
+.results__stars img {
+  width: 20px;
+  height: 20px;
+}
+
+.results__body {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: clamp(16px, 2.4vw, 40px);
+  align-items: center;
+  min-height: 0;
+}
+
+.results__hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 12px;
+}
+
+.results__bear {
+  width: min(30vw, 360px);
+  max-height: 42vh;
+  object-fit: contain;
+}
+
+.results__rank {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(22vw, 280px);
+}
+
+.results__rank-medal {
+  width: 100%;
+}
+
+.results__rank-letter {
+  position: absolute;
+  font-size: clamp(48px, 7vw, 110px);
+  font-weight: 900;
+  color: #f7c948;
+  -webkit-text-stroke: 4px var(--color-deep-ink);
+  text-shadow: 0 8px 0 rgb(80 48 100 / 25%);
+  transform: translateY(-6%);
+}
+
+.results__stats {
+  padding: clamp(18px, 2vw, 30px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.results__top-stats {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+}
+
+.results__top-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.results__top-stats strong {
+  font-size: clamp(30px, 3.4vw, 54px);
+  line-height: 1.05;
+}
+
+.results__combo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff7d9;
+  border: 3px solid rgb(99 52 124 / 35%);
+  border-radius: var(--radius-pill);
+  padding: 10px 26px;
+}
+
+.results__combo strong {
+  font-size: clamp(24px, 2.6vw, 40px);
+}
+
+.results__cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.results__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 20px;
+  border: 3px solid var(--color-ink);
+  background: var(--color-white);
+}
+
+.results__card strong {
+  font-size: clamp(22px, 2.4vw, 38px);
+}
+
+.results__card--perfect {
+  background: #ffe9f4;
+}
+
+.results__card--good {
+  background: #e3f4fd;
+}
+
+.results__card--miss {
+  background: #ececec;
+}
+
+.results__bonus {
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.results__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.results__retry {
+  border-color: #d64f8a;
+  background: linear-gradient(180deg, #fffdf6, #ffe1ef);
+}
+
+.results__waves {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .results__body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .results__hero {
+    height: auto;
+  }
+}

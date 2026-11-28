@@ -1,0 +1,30 @@
+:root {
+  /* Design tokens from DESIGN.md */
+  --color-lavender-pink: #e2abe5;
+  --color-sky-blue: #b8e2f6;
+  --color-pale-lime: #eef4bc;
+  --color-soft-pink: #f4bbd8;
+  --color-lavender: #d4a2f6;
+  --color-ink: #63347c;
+  --color-deep-ink: #503064;
+  --color-cream: #fff4e5;
+  --color-don: #ff7180;
+  --color-ka: #66bde9;
+  --color-roll: #ffd66e;
+  --color-white: #ffffff;
+  --color-good: #7cc7f0;
+
+  --font-display: 'Fredoka', 'Baloo 2', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --font-numeric: 'Fredoka', 'Baloo 2', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+
+  --radius-panel: 28px;
+  --radius-pill: 999px;
+  --stroke-ink: 4px solid var(--color-ink);
+  --shadow-soft: 0 8px 0 rgb(80 48 100 / 18%);
+  --shadow-panel: 0 10px 24px rgb(80 48 100 / 16%);
+
+  --z-background: 0;
+  --z-decorations: 1;
+  --z-content: 10;
+  --z-overlay: 50;
+}

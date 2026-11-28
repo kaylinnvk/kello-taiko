@@ -1,0 +1,117 @@
+/**
+ * Central asset paths (served from `public/`).
+ * Prefer these constants over string literals so a pack move only edits
+ * one file. Never use a full-screen reference mockup as an interactive
+ * background; use the individual sprites/SVGs below.
+ */
+
+const start = '/assets/start-screen'
+const songList = '/assets/song-list'
+const gameplay = '/assets/gameplay'
+const results = '/assets/results'
+
+export const ASSETS = {
+  start: {
+    background: `${start}/background.svg`,
+    waves: `${start}/foreground-waves.svg`,
+    logo: `${start}/title-logo.png`,
+    bear: `${start}/bear-drummer.png`,
+    lantern: `${start}/lantern.png`,
+    petal: `${start}/petal.png`,
+    star: `${start}/star.png`,
+    buttonPrimary: `${start}/button-primary.svg`,
+    buttonSecondary: `${start}/button-secondary.svg`,
+  },
+  songList: {
+    background: `${songList}/decorations/background.svg`,
+    waves: `${songList}/decorations/foreground-waves.svg`,
+    logo: `${songList}/decorations/title-logo.png`,
+    bear: `${songList}/decorations/bear-drummer.png`,
+    lantern: `${songList}/decorations/lantern.png`,
+    petal: `${songList}/decorations/petal.png`,
+    star: `${songList}/decorations/star.png`,
+    panel: `${songList}/ui/panel.svg`,
+    songRow: `${songList}/ui/song-row.svg`,
+    songRowSelected: `${songList}/ui/song-row-selected.svg`,
+    category: `${songList}/ui/category.svg`,
+    categorySelected: `${songList}/ui/category-selected.svg`,
+    difficultyCard: `${songList}/ui/difficulty-card.svg`,
+    difficultyCardSelected: `${songList}/ui/difficulty-card-selected.svg`,
+    searchField: `${songList}/ui/search-field.svg`,
+    sortButton: `${songList}/ui/sort-button.svg`,
+    buttonPrimary: `${songList}/ui/button-primary.svg`,
+    buttonSecondary: `${songList}/ui/button-secondary.svg`,
+    starFilled: `${songList}/ui/star-filled.svg`,
+    starEmpty: `${songList}/ui/star-empty.svg`,
+    heart: `${songList}/ui/icon-heart.svg`,
+    heartFilled: `${songList}/ui/icon-heart-filled.svg`,
+    iconBack: `${songList}/ui/icon-back.svg`,
+    iconHome: `${songList}/ui/icon-home.svg`,
+    iconPlay: `${songList}/ui/icon-play.svg`,
+    iconSearch: `${songList}/ui/icon-search.svg`,
+    iconMusic: `${songList}/ui/icon-music.svg`,
+    iconClock: `${songList}/ui/icon-clock.svg`,
+    covers: {
+      megalovania: `${songList}/covers/megalovania.png`,
+      sakura: `${songList}/covers/sakura.png`,
+      lanternNight: `${songList}/covers/lantern-night.png`,
+      blueSky: `${songList}/covers/blue-sky.png`,
+      forestSpirit: `${songList}/covers/forest-spirit.png`,
+    },
+  },
+  gameplay: {
+    background: `${gameplay}/art/background.svg`,
+    waves: `${gameplay}/art/foreground-waves.svg`,
+    logo: `${gameplay}/art/logo.png`,
+    bear: `${gameplay}/art/bear.png`,
+    drum: `${gameplay}/art/drum.png`,
+    stickLeft: `${gameplay}/art/stick-left.png`,
+    stickRight: `${gameplay}/art/stick-right.png`,
+    don: `${gameplay}/art/don.png`,
+    ka: `${gameplay}/art/ka.png`,
+    donLarge: `${gameplay}/art/don-large.png`,
+    rollHead: `${gameplay}/art/roll-head.png`,
+    lantern: `${gameplay}/art/lantern.png`,
+    petal: `${gameplay}/art/petal.png`,
+    star: `${gameplay}/art/star.png`,
+    hudFrame: `${gameplay}/ui/hud-frame.svg`,
+    comboPanel: `${gameplay}/ui/combo-panel.svg`,
+    scorePanel: `${gameplay}/ui/score-panel.svg`,
+    songPanel: `${gameplay}/ui/song-panel.svg`,
+    difficultyPill: `${gameplay}/ui/difficulty-pill.svg`,
+    noteLane: `${gameplay}/ui/note-lane.svg`,
+    hitTarget: `${gameplay}/ui/hit-target.svg`,
+    rollTail: `${gameplay}/ui/roll-tail.svg`,
+    pause: `${gameplay}/ui/pause.svg`,
+    statusPanel: `${gameplay}/ui/status-panel.svg`,
+    signalConnected: `${gameplay}/ui/signal-connected.svg`,
+    signalDisconnected: `${gameplay}/ui/signal-disconnected.svg`,
+    starFilled: `${gameplay}/ui/star-filled.svg`,
+    starEmpty: `${gameplay}/ui/star-empty.svg`,
+    progressStep: (step: 1 | 2 | 3, variant: 'empty' | 'fill') =>
+      `${gameplay}/progress/step-${step}-${variant}.svg`,
+    milestone: (step: 1 | 2 | 3, state: 'locked' | 'unlocked') =>
+      `${gameplay}/progress/milestone-${step}-${state}.svg`,
+  },
+  results: {
+    background: `${results}/decorations/background.svg`,
+    waves: `${results}/decorations/foreground-waves.svg`,
+    logo: `${results}/decorations/title-logo.png`,
+    bear: `${results}/decorations/bear-drummer.png`,
+    celebratingBear: `${results}/decorations/celebrating-bear.png`,
+    confetti: `${results}/decorations/confetti.svg`,
+    lantern: `${results}/decorations/lantern.png`,
+    petal: `${results}/decorations/petal.png`,
+    star: `${results}/decorations/star.png`,
+    buttonPrimary: `${results}/ui/button-primary.svg`,
+    buttonSecondary: `${results}/ui/button-secondary.svg`,
+    songSummary: `${results}/ui/song-summary.svg`,
+    statisticsPanel: `${results}/ui/statistics-panel.svg`,
+    perfectCard: `${results}/ui/perfect-card.svg`,
+    goodCard: `${results}/ui/good-card.svg`,
+    missCard: `${results}/ui/miss-card.svg`,
+    comboPanel: `${results}/ui/combo-panel.svg`,
+    rank: (rank: 'S' | 'A' | 'B' | 'C' | 'D') =>
+      `${results}/ranks/rank-${rank.toLowerCase()}-blank.svg`,
+  },
+} as const
